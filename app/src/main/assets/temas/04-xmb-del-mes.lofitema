@@ -1,0 +1,12 @@
+{
+  "lofitema": 2,
+  "nombre": "XMB del mes",
+  "style": "xmb",
+  "variant": "mes",
+  "mode": "oscuro",
+  "coverAccent": false,
+  "bg": "textura",
+  "layout": "caratula",
+  "bar": "linea",
+  "effects": []
+}

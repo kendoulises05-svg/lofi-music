@@ -1,0 +1,14 @@
+{
+  "lofitema": 2,
+  "nombre": "Índigo Fox",
+  "style": "xmb",
+  "variant": "septiembre",
+  "mode": "oscuro",
+  "coverAccent": false,
+  "bg": "difuminada",
+  "layout": "disco",
+  "bar": "onda",
+  "effects": [
+    "visual"
+  ]
+}

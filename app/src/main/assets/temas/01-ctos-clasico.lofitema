@@ -1,0 +1,14 @@
+{
+  "lofitema": 2,
+  "nombre": "ctOS clásico",
+  "style": "ctos",
+  "variant": "ctos",
+  "mode": "oscuro",
+  "coverAccent": false,
+  "bg": "plano",
+  "layout": "caratula",
+  "bar": "rayitas",
+  "effects": [
+    "cursor"
+  ]
+}

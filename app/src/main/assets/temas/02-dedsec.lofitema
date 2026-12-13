@@ -1,0 +1,15 @@
+{
+  "lofitema": 2,
+  "nombre": "DedSec",
+  "style": "ctos",
+  "variant": "dedsec",
+  "mode": "amoled",
+  "coverAccent": false,
+  "bg": "textura",
+  "layout": "caratula",
+  "bar": "bloques",
+  "effects": [
+    "cursor",
+    "glitch"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "lofitema": 2,
+  "nombre": "Plata de día",
+  "style": "xmb",
+  "variant": "enero",
+  "mode": "auto",
+  "coverAccent": false,
+  "bg": "degradado",
+  "layout": "caratula",
+  "bar": "linea",
+  "effects": []
+}

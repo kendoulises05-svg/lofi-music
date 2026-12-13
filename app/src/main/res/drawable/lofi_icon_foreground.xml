@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lofi: esquinas 「 」 de lofi de terminal con un ecualizador, azul ctOS -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#00B4FF" android:pathData="M30,30h20v5h-15v15h-5zM78,78h-20v-5h15v-15h5z" />
+    <path android:fillColor="#00B4FF" android:pathData="M41,47h6v14h-6z" />
+    <path android:fillColor="#22D3EE" android:pathData="M51,40h6v28h-6z" />
+    <path android:fillColor="#00B4FF" android:pathData="M61,44h6v20h-6z" />
+</vector>

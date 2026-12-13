@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lofi: icono de notificación (mismo dibujo que el ícono de la app) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <group android:translateX="-28" android:translateY="-28">
+        <path android:fillColor="#FFFFFF" android:pathData="M30,30h20v5h-15v15h-5zM78,78h-20v-5h15v-15h5zM41,47h6v14h-6zM51,40h6v28h-6zM61,44h6v20h-6z" />
+    </group>
+</vector>
