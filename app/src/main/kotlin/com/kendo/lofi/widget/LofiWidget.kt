@@ -7,8 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Build
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -18,7 +16,10 @@ import com.kendo.lofi.ui.theme.Ctos
 
 /**
  * Widget ctOS que cambia según su tamaño (lienzo fila 11):
- * A · barra 4×1 · B · Sonando 4×2 (género, mood y la siguiente) · C · cuadro 2×2 con la carátula de fondo.
+ * A · barra de un renglón · B · Sonando 4×2 (género, mood, la siguiente y el tiempo) ·
+ * C · cuadro 2×2 o 3×2 con la carátula de fondo.
+ * El tamaño se lee de lo que dice el launcher para cada widget (el de Samsung no elegía bien con la
+ * lista de tamaños de Android 12 y ponía la B en un cuadro angosto, con el texto cortado).
  */
 class LofiWidget : AppWidgetProvider() {
     override fun onUpdate(
@@ -26,6 +27,14 @@ class LofiWidget : AppWidgetProvider() {
         manager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) = render(context, manager, appWidgetIds)
+
+    /** Al estirar o encoger el widget se vuelve a elegir cuál de los tres va. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle,
+    ) = render(context, manager, intArrayOf(appWidgetId))
 
     /** Lo que muestra el widget. [liked] es null si no se puede dar ♡ (canción del teléfono o sin sesión). */
     data class State(
@@ -37,6 +46,11 @@ class LofiWidget : AppWidgetProvider() {
         val next: String? = null,
         val liked: Boolean? = null,
         val shuffle: Boolean = false,
+        /** Dónde va la canción y cuánto dura (ms), para el tiempo que corre solo. 0 = no se sabe. */
+        val positionMs: Long = 0,
+        val durationMs: Long = 0,
+        /** Cuándo se leyó [positionMs] (elapsedRealtime): al redibujar más tarde (al estirarlo) el tiempo sigue cuadrando. */
+        val readAt: Long = android.os.SystemClock.elapsedRealtime(),
     )
 
     companion object {
@@ -61,21 +75,25 @@ class LofiWidget : AppWidgetProvider() {
             manager: AppWidgetManager,
             ids: IntArray,
         ) {
-            val bar = views(context, R.layout.widget_player)
-            val views =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    // Android elige el más grande que quepa: 4×1 → A, 4×2 → B, 2×2 → C
-                    RemoteViews(
-                        mapOf(
-                            SizeF(180f, 40f) to bar,
-                            SizeF(180f, 120f) to views(context, R.layout.widget_player_large),
-                            SizeF(100f, 100f) to views(context, R.layout.widget_player_square),
-                        ),
-                    )
-                } else {
-                    bar
-                }
-            manager.updateAppWidget(ids, views)
+            ids.forEach { id -> manager.updateAppWidget(id, views(context, layoutFor(manager, id))) }
+        }
+
+        /**
+         * Cuál de los tres según el tamaño del widget con el teléfono parado (ancho mínimo, alto máximo, en dp):
+         * bajito → A; ancho de 4 columnas → B; lo demás (2×2, 3×2) → C.
+         */
+        private fun layoutFor(
+            manager: AppWidgetManager,
+            id: Int,
+        ): Int {
+            val options = manager.getAppWidgetOptions(id)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            return when {
+                height < 110 -> R.layout.widget_player // también si el launcher no dice nada (0)
+                width >= 280 -> R.layout.widget_player_large
+                else -> R.layout.widget_player_square
+            }
         }
 
         private fun views(
@@ -100,7 +118,13 @@ class LofiWidget : AppWidgetProvider() {
 
             // Etiqueta: 「 LOFI 」 + mood (A), 「 SONANDO 」 (B); género y mood (B)
             val mood = state.mood?.lowercase()
-            setTextViewText(R.id.widget_label, if (layout == R.layout.widget_player_large) "「 SONANDO 」" else "「 LOFI 」")
+            setTextViewText(
+                R.id.widget_label,
+                when {
+                    layout == R.layout.widget_player_large -> if (state.playing) "「 SONANDO 」" else "「 EN PAUSA 」"
+                    else -> "「 LOFI 」"
+                },
+            )
             setTextColor(R.id.widget_label, accent)
             setTextViewText(R.id.widget_mood, mood.orEmpty())
             setTextColor(R.id.widget_mood, Ctos.Warning.toArgb())
@@ -121,15 +145,32 @@ class LofiWidget : AppWidgetProvider() {
             setOnClickPendingIntent(R.id.widget_next, ControlReceiver.pendingIntent(context, ControlReceiver.NEXT))
             setOnClickPendingIntent(R.id.widget_like, ControlReceiver.pendingIntent(context, ControlReceiver.LIKE))
             setOnClickPendingIntent(R.id.widget_shuffle, ControlReceiver.pendingIntent(context, ControlReceiver.SHUFFLE))
-            setOnClickPendingIntent(
-                R.id.widget_cover,
+            // Tiempo que corre solo (Chronometer): «1:23 / 3:45», sin despertar a la app cada segundo
+            val known = state.title != null && state.durationMs > 0
+            setViewVisibility(R.id.widget_time, if (known) View.VISIBLE else View.GONE)
+            if (known) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val position = state.positionMs + if (state.playing) now - state.readAt else 0
+                val base = now - position.coerceAtMost(state.durationMs)
+                setChronometer(R.id.widget_time, base, "%s / ${clock(state.durationMs)}", state.playing)
+                setTextColor(R.id.widget_time, Ctos.TextDim.toArgb())
+            }
+
+            // Tocar el widget (fuera de los botones) abre la app
+            val open =
                 PendingIntent.getActivity(
                     context,
                     0,
                     Intent(context, MainActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
+                )
+            setOnClickPendingIntent(R.id.widget_cover, open)
+            setOnClickPendingIntent(R.id.widget_panel, open)
+        }
+
+        private fun clock(ms: Long): String {
+            val total = ms / 1000
+            return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60) else "%02d:%02d".format(total / 60, total % 60) // como el Chronometer: 00:05 / 05:06
         }
     }
 }

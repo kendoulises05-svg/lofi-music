@@ -182,6 +182,7 @@ class PlaybackService : MediaSessionService() {
             }
         // ♡ y ⤮ de la notificación y el widget siguen a la cuenta, al mood y a lo que suena
         scope.launch { Likes.ids.collect { refreshControls() } }
+        scope.launch { AuthStore.account.collect { refreshControls() } } // el ♡ aparece al iniciar sesión
         scope.launch { NowPlayingInfo.mood.collect { updateWidget() } }
         scope.launch { AuthStore.account.collect { refreshControls() } }
         setMediaNotificationProvider(
@@ -424,7 +425,15 @@ class PlaybackService : MediaSessionService() {
             player: Player,
             events: Player.Events,
         ) {
-            if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+            // También al adelantar (el tiempo del widget) y al cambiar la cola (la siguiente)
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_METADATA_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_TIMELINE_CHANGED,
+                )
+            ) {
                 updateWidget()
             }
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) session?.setMediaButtonPreferences(mediaButtons())
@@ -802,6 +811,10 @@ class PlaybackService : MediaSessionService() {
                 next = next?.let { listOfNotNull(it.title, it.artist).joinToString(" · ") },
                 liked = likeableId()?.let { it in Likes.ids.value },
                 shuffle = player.shuffleModeEnabled,
+                positionMs = player.currentPosition.coerceAtLeast(0),
+                durationMs =
+                    player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+                        ?: (meta?.extras?.getInt(EXTRA_DURATION)?.takeIf { it > 0 }?.times(1000L) ?: 0L),
             )
         val url = meta?.artworkUri?.toString()
         if (url == widgetArtUrl && widgetArt != null) return LofiWidget.update(this, state, widgetArt)

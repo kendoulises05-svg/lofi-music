@@ -53,6 +53,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import com.kendo.lofi.ui.isLandscape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -360,7 +364,18 @@ private fun LofiApp(
             },
         ) {
             Box(Modifier.fillMaxSize().swipeToOpenDrawer { scope.launch { drawer.open() } }) {
-                Column(Modifier.fillMaxSize()) {
+              // Acostado: las pestañas pasan a una columna a la izquierda (abajo no queda alto para la lista)
+              val landscape = isLandscape()
+              val tabsTop = nav.stack.lastOrNull()
+              Row(Modifier.fillMaxSize()) {
+                if (showTabs && landscape) {
+                    if (tabsTop is Page.Phone) {
+                        PhoneBottomTabs(selected = phoneSearch.tab, onSelect = phoneSearch::select, vertical = true)
+                    } else {
+                        BottomTabs(selected = Tab.entries[pager.currentPage].takeIf { nav.stack.isEmpty() }, onSelect = ::goTo, vertical = true)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                     val page = nav.stack.lastOrNull()
                     val tab = Tab.entries[pager.currentPage]
                     val (title, titleColor) = barTitle(page, tab)
@@ -453,7 +468,7 @@ private fun LofiApp(
                         // Descarga en curso: aviso chico con barra de terminal, «cambiar», «deshacer» y ✕
                         DownloadUi.notice?.let { DownloadNoticeBar(it) }
                         MiniPlayer(player, loggedIn = account != null, onOpen = { showPlayer = true }, onLogin = { showLogin = true })
-                        if (showTabs) {
+                        if (showTabs && !landscape) {
                             // Aire entre el mini reproductor y la barra: que un toque de más no cambie de pantalla
                             if (player.current != null) Spacer(Modifier.height(6.dp))
                             val top = nav.stack.lastOrNull()
@@ -466,6 +481,7 @@ private fun LofiApp(
                         }
                     }
                 }
+              }
             }
         }
         AnimatedVisibility(
@@ -530,13 +546,13 @@ private fun barTitle(
 private fun PhoneBottomTabs(
     selected: PhoneTab,
     onSelect: (PhoneTab) -> Unit,
+    vertical: Boolean = false,
 ) {
-    Row(Modifier.fillMaxWidth().background(Ctos.Surface, Ctos.shape).border(1.dp, Ctos.Phone.copy(alpha = 0.35f), Ctos.shape)) {
+    TabStrip(vertical, Ctos.Phone.copy(alpha = 0.35f)) { cell ->
         PhoneTab.entries.forEach { tab ->
             val active = tab == selected
             Column(
-                Modifier
-                    .weight(1f)
+                cell()
                     .background(if (active) Ctos.PhoneSelection else Color.Transparent)
                     .clickable { onSelect(tab) }
                     .semantics { contentDescription = tab.label }
@@ -563,13 +579,13 @@ private fun PhoneBottomTabs(
 private fun BottomTabs(
     selected: Tab?,
     onSelect: (Tab) -> Unit,
+    vertical: Boolean = false,
 ) {
-    Row(Modifier.fillMaxWidth().background(Ctos.Surface, Ctos.shape).border(1.dp, Ctos.Border, Ctos.shape)) {
+    TabStrip(vertical, Ctos.Border) { cell ->
         Tab.entries.filter { it.inBar }.forEach { tab ->
             val active = tab == selected
             Column(
-                Modifier
-                    .weight(1f)
+                cell()
                     .background(if (active) Ctos.Selection else Ctos.Surface)
                     .clickable { onSelect(tab) }
                     .padding(vertical = 8.dp),
@@ -586,6 +602,38 @@ private fun BottomTabs(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Las pestañas: una fila abajo o, con el teléfono acostado, una columna angosta a la izquierda
+ * (pegada al borde).
+ * [content] recibe con qué hacer cada celda del mismo tamaño.
+ */
+@Composable
+private fun TabStrip(
+    vertical: Boolean,
+    border: Color,
+    content: @Composable (cell: @Composable () -> Modifier) -> Unit,
+) {
+    val box = Modifier.background(Ctos.Surface, Ctos.shape).border(1.dp, border, Ctos.shape)
+    if (vertical) {
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .width(72.dp)
+                .padding(start = 4.dp, top = 6.dp, bottom = 6.dp)
+                .then(box),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val scope = this
+            content { with(scope) { Modifier.weight(1f, fill = false).fillMaxWidth() } }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().then(box)) {
+            val scope = this
+            content { with(scope) { Modifier.weight(1f) } }
         }
     }
 }

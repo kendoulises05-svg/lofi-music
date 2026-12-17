@@ -512,6 +512,12 @@ internal fun SpectrumVisualizer(
     val levels = remember { FloatArray(Spectrum.BANDS) }
     val peaks = remember { FloatArray(Spectrum.BANDS) }
     val target = remember { FloatArray(Spectrum.BANDS) }
+    val raw = remember { FloatArray(Spectrum.BANDS) }
+    val fall = remember { FloatArray(Spectrum.BANDS) } // velocidad de caída de cada barra
+    val peakFall = remember { FloatArray(Spectrum.BANDS) }
+    val peakHold = remember { FloatArray(Spectrum.BANDS) } // segundos que la rayita se queda arriba
+    // Piso y techo que se acomodan a la canción: las muy masterizadas ya no llenan todo y las bajitas (lofi) sí se mueven
+    val range = remember { floatArrayOf(0.3f, 0.8f) }
     var frame by remember { mutableLongStateOf(0L) }
     DisposableEffect(Unit) {
         val stop = Spectrum.watch()
@@ -524,18 +530,56 @@ internal fun SpectrumVisualizer(
             withFrameNanos { now ->
                 val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f)
                 last = now
-                if (!Spectrum.current(playing, target)) target.fill(0f)
-                for (i in 0 until Spectrum.BANDS) {
+                val n = Spectrum.BANDS
+                val sounding = Spectrum.current(playing, raw)
+                if (!sounding) raw.fill(0f)
+                if (sounding) {
+                    var top = 0f
+                    var sum = 0f
+                    for (v in raw) {
+                        if (v > top) top = v
+                        sum += v
+                    }
+                    // Piso: un poco abajo del promedio de los últimos ~2 s. Techo: lo más alto, que baja despacio
+                    val floor = sum / n * 0.8f
+                    range[0] += (floor - range[0]) * (dt * 0.5f).coerceAtMost(1f)
+                    range[1] = if (top > range[1]) range[1] + (top - range[1]) * (dt * 8f).coerceAtMost(1f) else range[1] - dt * 0.05f
+                    range[1] = range[1].coerceAtLeast(range[0] + 0.2f)
+                }
+                val lo = range[0]
+                val span = range[1] - lo
+                // Cada barra con un poco de sus vecinas: se mueven como una ola, no como teclas sueltas
+                for (i in 0 until n) {
+                    val l = raw[maxOf(i - 1, 0)]
+                    val r = raw[minOf(i + 1, n - 1)]
+                    val v = raw[i] * 0.6f + (l + r) * 0.2f
+                    target[i] = if (v <= 0f) 0f else (0.12f + 0.88f * (v - lo) / span).coerceIn(0f, 1f)
+                }
+                for (i in 0 until n) {
                     val old = levels[i]
-                    levels[i] =
-                        when {
-                            still -> target[i]
-                            // Sube casi al instante (el golpe se ve), baja despacio
-                            target[i] > old -> old + (target[i] - old) * (dt * 30f).coerceAtMost(1f)
-                            else -> maxOf(target[i], old - dt * 1.8f)
-                        }
-                    peaks[i] = if (levels[i] >= peaks[i]) levels[i] else maxOf(0f, peaks[i] - dt * 0.6f)
-                    if (abs(levels[i] - old) > 0.001f || peaks[i] > 0.001f) moving = true
+                    if (still) {
+                        levels[i] = target[i]
+                    } else if (target[i] > old) {
+                        // Sube rápido pero no de golpe: el golpe se ve sin parpadear
+                        levels[i] = old + (target[i] - old) * (dt * 22f).coerceAtMost(1f)
+                        fall[i] = 0f
+                    } else {
+                        // Cae con gravedad: empieza lento y acelera, como algo que pesa
+                        fall[i] += dt * 5f
+                        levels[i] = maxOf(target[i], old - fall[i] * dt)
+                    }
+                    // La rayita de arriba se queda un momento y luego cae
+                    if (levels[i] >= peaks[i]) {
+                        peaks[i] = levels[i]
+                        peakHold[i] = 0.35f
+                        peakFall[i] = 0f
+                    } else if (peakHold[i] > 0f) {
+                        peakHold[i] -= dt
+                    } else {
+                        peakFall[i] += dt * 2.5f
+                        peaks[i] = maxOf(levels[i], peaks[i] - peakFall[i] * dt)
+                    }
+                    if (abs(levels[i] - old) > 0.0005f || levels[i] > 0.002f || peaks[i] > 0.02f) moving = true
                 }
                 frame = now
             }
@@ -562,7 +606,7 @@ internal fun SpectrumVisualizer(
                 if (round) CornerRadius(w / 3) else CornerRadius.Zero,
                 alpha = 0.35f + 0.55f * levels[i].coerceAtMost(1f),
             )
-            if (peaks[i] > 0.02f) {
+            if (peaks[i] > 0.02f && peaks[i] > levels[i] + 0.01f) {
                 val py = size.height - minH - (size.height - minH) * peaks[i] - 2.dp.toPx()
                 drawRect(accent2.copy(alpha = 0.8f), Offset(x, py.coerceAtLeast(0f)), Size(w, 1.5.dp.toPx()))
             }

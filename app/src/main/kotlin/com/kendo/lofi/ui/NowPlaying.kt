@@ -319,7 +319,7 @@ fun FullPlayer(
                 // En horizontal la altura no alcanza: el visualizador se hace bajito para que quepan los botones
                 if (look.has(Effect.VISUALIZER)) {
                     val wide = isLandscape()
-                    SpectrumVisualizer(player.isPlaying, Modifier.padding(top = if (wide) 4.dp else 10.dp), height = if (wide) 16.dp else 34.dp)
+                    SpectrumVisualizer(player.isPlaying, Modifier.padding(top = if (wide) 4.dp else 10.dp), height = if (wide) 24.dp else 34.dp)
                 }
                 SeekBar(player, Modifier.padding(top = 8.dp))
                 Row(
@@ -827,10 +827,14 @@ fun QueueScreen(
     menu: MenuHost,
 ) {
     var showHistory by remember { mutableStateOf(false) }
+    // Acostado no hay alto de sobra: «historial» va junto a guardar · ⤮ · vaciar
+    val compact = isLandscape()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(bottom = 4.dp)) {
-            CtosButton("cola", active = !showHistory, onClick = { showHistory = false })
-            CtosButton("historial", active = showHistory, onClick = { showHistory = true })
+        if (!compact || showHistory) {
+            Row(Modifier.padding(bottom = 4.dp)) {
+                CtosButton("cola", active = !showHistory, onClick = { showHistory = false })
+                CtosButton("historial", active = showHistory, onClick = { showHistory = true })
+            }
         }
         if (showHistory) {
             Frame("historial de sonando", Modifier.weight(1f)) {
@@ -838,7 +842,7 @@ fun QueueScreen(
                 GestureHint("toque: volver a poner · mantener ⋯")
             }
         } else {
-            CurrentQueue(player, menu, Modifier.weight(1f))
+            CurrentQueue(player, menu, Modifier.weight(1f), onHistory = if (compact) ({ showHistory = true }) else null)
         }
     }
 }
@@ -853,6 +857,7 @@ private fun CurrentQueue(
     player: PlayerConnection,
     menu: MenuHost,
     modifier: Modifier,
+    onHistory: (() -> Unit)? = null,
 ) {
     var selected by remember { mutableIntStateOf(-1) }
     var dragFrom by remember { mutableIntStateOf(-1) }
@@ -874,6 +879,7 @@ private fun CurrentQueue(
             CtosButton("✕ vaciar", color = Ctos.Error, onClick = {
                 menu.show("vaciar la cola", "se detiene la música", MenuAction("✕ sí, vaciar") { player.clearQueue() })
             })
+            onHistory?.let { CtosButton("historial", onClick = it) }
             Box(Modifier.weight(1f))
             if (remaining > 0) Text("queda ${formatLong(remaining)}", color = Ctos.TextDim, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 4.dp))
         }
@@ -912,7 +918,8 @@ private fun CurrentQueue(
                     },
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().background(if (dragging) Ctos.Panel else Ctos.Background),
+                        // Transparente como en las playlists (se ven las olas del XMB); el fondo de deslizar solo sale al deslizar
+                        Modifier.fillMaxWidth().background(if (dragging) Ctos.Panel else Color.Transparent),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) {

@@ -305,7 +305,8 @@ fun GestureHint(
 ) {
     val show by com.kendo.lofi.data.Settings.showHints.collectAsState()
     val tapToPlay by com.kendo.lofi.data.Settings.tapToPlay.collectAsState()
-    if (!show) return
+    // Acostado el alto se va en la lista: la pista se queda para el teléfono parado
+    if (!show || isLandscape()) return
     // En listas de canciones con «un toque reproduce», la pista lo dice así
     Hint(if (songs && tapToPlay) text.replace("toque elige, doble toque ▶", "toque ▶").replace("doble toque ▶", "toque ▶") else text)
 }

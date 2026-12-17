@@ -19,8 +19,8 @@ android {
         applicationId = "com.kendo.lofi"
         minSdk = 26
         targetSdk = 37
-        versionCode = 34
-        versionName = "2.4.1"
+        versionCode = 35
+        versionName = "2.4.2"
 
         val lastfmApiKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         buildConfigField("String", "LASTFM_API_KEY", "\"$lastfmApiKey\"")

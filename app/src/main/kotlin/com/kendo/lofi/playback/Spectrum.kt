@@ -63,17 +63,28 @@ object Spectrum {
         playing: Boolean,
         out: FloatArray,
     ): Boolean {
+        // En pausa el reloj se queda quieto y el último pedazo seguiría «sonando»: las barras se congelaban
+        if (!playing) return false
         val clock = clockUs
         if (clock == C.TIME_UNSET) return false
         // Entre dos lecturas del reproductor (~10 ms) se avanza con el reloj, sin pasarse
-        val ahead = if (playing) min((SystemClock.elapsedRealtimeNanos() - clockAt) / 1000, 100_000L) else 0L
+        val ahead = min((SystemClock.elapsedRealtimeNanos() - clockAt) / 1000, 100_000L)
         val now = clock + ahead
         synchronized(lock) {
             for (k in 0 until count) {
                 val i = (head - 1 - k + RING) % RING
                 if (pts[i] <= now) {
                     if (now - pts[i] > STALE_US) return false
-                    bands[i].copyInto(out)
+                    // Entre este pedazo y el que sigue se mezcla según el tiempo: sin escalones entre ventanas
+                    val j = (i + 1) % RING
+                    if (k > 0 && pts[j] > pts[i]) {
+                        val t = ((now - pts[i]).toFloat() / (pts[j] - pts[i])).coerceIn(0f, 1f)
+                        val a = bands[i]
+                        val b = bands[j]
+                        for (n in 0 until BANDS) out[n] = a[n] + (b[n] - a[n]) * t
+                    } else {
+                        bands[i].copyInto(out)
+                    }
                     return true
                 }
             }
@@ -213,7 +224,10 @@ internal class SpectrumAnalyzer {
                 analyze()
                 // Se marca a la mitad de la ventana: es lo que más se oye de ella
                 Spectrum.push(windowStartUs + N / 2 * 1_000_000L / rate, levels)
-                filled = 0
+                // Ventanas encimadas a la mitad: el doble de lecturas por segundo, barras más fluidas
+                window.copyInto(window, 0, HOP, N)
+                filled = N - HOP
+                windowStartUs += HOP * 1_000_000L / rate
             }
         }
     }
@@ -255,6 +269,7 @@ internal class SpectrumAnalyzer {
 
     companion object {
         const val N = 1024
+        private const val HOP = N / 2
         private const val FLOOR_DB = 54f
         private val HANN = FloatArray(N) { (0.5 - 0.5 * cos(2.0 * PI * it / (N - 1))).toFloat() }
         private val COS = FloatArray(N / 2) { cos(-2.0 * PI * it / N).toFloat() }
